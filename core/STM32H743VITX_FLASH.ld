@@ -134,8 +134,8 @@ SECTIONS
 		PROVIDE(__sdram_bss_end = _esdram_bss);
 	} > AXISRAM
 
-    /* Map .sram1_bss (used for DMA buffers in libDaisy) to SRAM4 (D3)
-       to avoid cache coherence issues. */
+    /* Map .sram1_bss (used for DMA buffers in libDaisy) to SRAM1 (D2)
+       MPU configured as non-cacheable/non-bufferable for this region. */
 	.sram1_bss (NOLOAD) :
 	{
 		. = ALIGN(4);
@@ -146,7 +146,7 @@ SECTIONS
 		. = ALIGN(4);
 		_esram1_bss = .;
 		PROVIDE(__sram1_bss_end__ = _esram1_bss);
-	} > SRAM4
+	} > SRAM1
 
 	.dtcmram_bss (NOLOAD) :
 	{

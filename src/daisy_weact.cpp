@@ -92,6 +92,8 @@ float DaisyWeAct::AudioCallbackRate() const
 void DaisyWeAct::SetLed(bool state)
 {
     // LED is Active Low on WeAct
+    // Warning: PE3 is also SAI1_SD_B (Audio RX).
+    // Toggling this while using Audio Input will cause interference.
     led.Write(!state);
 }
 
