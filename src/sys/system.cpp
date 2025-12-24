@@ -424,9 +424,19 @@ void System::ConfigureClocks()
     RCC_OscInitStruct.HSI48State    = RCC_HSI48_ON;
     RCC_OscInitStruct.PLL.PLLState  = RCC_PLL_ON;
     RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
-    RCC_OscInitStruct.PLL.PLLM      = 4;
+    if(HSE_VALUE == 25000000)
+    {
+        RCC_OscInitStruct.PLL.PLLM = 5;
+        // Scale PLLN for 5MHz VCO Input (25/5) instead of 4MHz (16/4)
+        // Ratio is 4/5. 240 * 0.8 = 192. 200 * 0.8 = 160.
+        RCC_OscInitStruct.PLL.PLLN = (plln_val * 4) / 5;
+    }
+    else
+    {
+        RCC_OscInitStruct.PLL.PLLM = 4;
+        RCC_OscInitStruct.PLL.PLLN = plln_val;
+    }
     //
-    RCC_OscInitStruct.PLL.PLLN      = plln_val;
     RCC_OscInitStruct.PLL.PLLP      = 2;
     RCC_OscInitStruct.PLL.PLLQ      = 5; // was 4 in cube
     RCC_OscInitStruct.PLL.PLLR      = 2;
@@ -476,7 +486,44 @@ void System::ConfigureClocks()
 
     // New Timing
     PeriphClkInitStruct.PLL2.PLL2N     = 12; // Max supported freq of FMC;
-    PeriphClkInitStruct.PLL2.PLL2M     = 1;
+    if(HSE_VALUE == 25000000)
+    {
+        // Daisy Seed: 16MHz / 1 = 16MHz VCO In (PLL2M=1 from "New Timing")?
+        // Wait, the "New Timing" block has PLL2M=1.
+        // Let's analyze "New Timing" defaults for 16MHz:
+        // Input 16MHz. M=1 -> VCO In = 16MHz.
+        // N=12 -> VCO Out = 192MHz.
+        // P=8 -> 24MHz.
+        // Q=2 -> 96MHz.
+        // R=1 -> 192MHz.
+        // But if HSE_VALUE=25MHz:
+        // Input 25MHz. M=1 -> VCO In = 25MHz.
+        // N=12 -> VCO Out = 300MHz. (Too high for some settings? Maybe ok).
+        // P=8 -> 37.5MHz.
+        // Q=2 -> 150MHz.
+        // R=1 -> 300MHz.
+
+        // We want to approximate the original frequencies or valid ones.
+        // Let's set M to keep VCO In close or adjust N.
+        // Let's try to match VCO Out = 192MHz.
+        // 25MHz / M * N = 192.
+        // If M=25, In=1MHz. N=192 -> VCO=192MHz.
+        // PLL2M=25 is valid (max 63).
+
+        // Let's adjust for WeAct (25MHz):
+        PeriphClkInitStruct.PLL2.PLL2M = 25;
+        PeriphClkInitStruct.PLL2.PLL2N = 192;
+        // P=8 -> 24MHz.
+        // Q=2 -> 96MHz.
+        // R=1 -> 192MHz.
+        // This restores the exact frequencies of the "New Timing" block.
+    }
+    else
+    {
+        PeriphClkInitStruct.PLL2.PLL2M = 1;
+        // N remains 12 from above line.
+    }
+
     PeriphClkInitStruct.PLL2.PLL2P     = 8; // 25MHz
     PeriphClkInitStruct.PLL2.PLL2Q     = 2; // 100MHz
     PeriphClkInitStruct.PLL2.PLL2R     = 1; // 200MHz
@@ -486,9 +533,50 @@ void System::ConfigureClocks()
     PeriphClkInitStruct.PLL2.PLL2RGE    = RCC_PLL2VCIRANGE_2;
     PeriphClkInitStruct.PLL2.PLL2VCOSEL = RCC_PLL2VCOWIDE;
     // PLL 3
-    PeriphClkInitStruct.PLL3.PLL3M         = 6;
-    PeriphClkInitStruct.PLL3.PLL3N         = 295;
+    if(HSE_VALUE == 25000000)
+    {
+        // Daisy: 16MHz / 6 = 2.66MHz VCO In.
+        // N=295 -> VCO = 786.6MHz.
+        // P=16 -> 49.1MHz (Audio/SAI1 source via PLL3_P?)
+        // Wait, Sai1ClockSelection = RCC_SAI1CLKSOURCE_PLL3.
+        // PLL3 P, Q, R are outputs.
+        // PeriphClkInitStruct.Sai1ClockSelection = RCC_SAI1CLKSOURCE_PLL3; (Uses PLL3_P)
+
+        // WeAct: 25MHz.
+        // Target: Match 16/6 * 295 = 786.66MHz VCO.
+        // 25 / M * N = 786.66.
+        // If M=5 (5MHz In). N = 157.33.
+        // Let's try to get close to 49.152MHz (Audio 48k * 1024).
+        // 49.152MHz.
+        // 25MHz input.
+        // Try M=25 (1MHz). N=295 (295MHz). P=6 -> 49.166.
+        // Better: 12.288MHz * 4 = 49.152.
+        // 25MHz.
+        // M=5 -> 5MHz. N=128 -> 640MHz.
+        // P=13 -> 49.23.
+        // M=4 -> 6.25MHz. N=63 -> 393.75MHz. P=8 -> 49.21.
+
+        // Let's look at the original values again:
+        // M=6, N=295. 16/6 = 2.666. 2.666*295 = 786.66MHz.
+        // P=16 -> 49.166MHz. (Close to 49.152).
+
+        // For 25MHz:
+        // M=6. 25/6 = 4.166.
+        // N=189 (approx). 4.166*189 = 787.5. P=16 -> 49.21.
+
+        // Let's try M=15 (1.666).
+        // 25/15 * 472 = 786.66. (N max 512).
+        // M=15. N=472.
+        PeriphClkInitStruct.PLL3.PLL3M = 15;
+        PeriphClkInitStruct.PLL3.PLL3N = 472;
+    }
+    else
+    {
+        PeriphClkInitStruct.PLL3.PLL3M = 6;
+        PeriphClkInitStruct.PLL3.PLL3N = 295;
+    }
     PeriphClkInitStruct.PLL3.PLL3P         = 16; // 49.xMhz
+
     PeriphClkInitStruct.PLL3.PLL3Q         = 4;
     PeriphClkInitStruct.PLL3.PLL3R         = 32; // 24.xMhz
     PeriphClkInitStruct.PLL3.PLL3RGE       = RCC_PLL3VCIRANGE_1;
