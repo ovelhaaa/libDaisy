@@ -29,16 +29,13 @@ int main(void)
     /** Infinite Loop */
     while(1)
     {
-        /** TODO: simplify and/or explain.
-         *  These variable use the system millisecond timer to toggle between true/false
-         *  The (now & number) will cause the millisecond counter to be looped in the scope of 0-that value 
-         *  These have to be values that function as bit-masks (i.e. (2^x)-1) for this to work
-         * 
-         *  Proposed simplification 1: just use modulo?
-         *  Proposed simplification 2: use delays for each blink below? (would require making the example quite a bit longer)
+        /** Use modulo to toggle the LED at specific intervals.
+         *  slow_blink: 1Hz (1000ms period)
+         *  fast_blink: 2Hz (500ms period)
          */
-        bool slow_blink = (System::GetNow() & 1023) < 511;
-        bool fast_blink = (System::GetNow() & 511) < 255;
+        uint32_t now = System::GetNow();
+        bool slow_blink = (now % 1000) < 500;
+        bool fast_blink = (now % 500) < 250;
 
         /** Read the toggle position, and to the expected blink action */
         switch(toggle.Read())
