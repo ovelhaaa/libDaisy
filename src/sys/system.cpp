@@ -5,6 +5,7 @@
 #include "sys/dma.h"
 #include "per/gpio.h"
 #include "per/rng.h"
+#include "hid/logger.h"
 
 // global init functions for peripheral drivers.
 // These don't really need to be extern "C" anymore..
@@ -121,80 +122,55 @@ extern "C"
             HAL_PCD_IRQHandler(&hpcd_USB_OTG_HS);
     }
 
-    // TODO: Add some real handling to the HardFaultHandler
     void HardFault_Handler()
     {
         // Grab an instance of the SCB so we can `p/x *scb` from the debugger
         SCB_Type* scb = SCB;
         (void)(scb);
 
+        using namespace daisy;
+        // Attempt to print to Logger
+        Logger<LOGGER_INTERNAL>::PrintLine("HARD FAULT DETECTED");
+
         // Identify hardfault type
         if(SCB->HFSR & SCB_HFSR_FORCED_Msk)
         {
             // Forced hardfault
+            Logger<LOGGER_INTERNAL>::PrintLine("Forced HardFault");
 
             // Copy faults for easy debugging
             size_t mmu_fault = (SCB->CFSR >> 0) & 0xFF;
-            (void)(mmu_fault);
             size_t bus_fault = (SCB->CFSR >> 8) & 0xFF;
-            (void)(bus_fault);
             size_t usage_fault = (SCB->CFSR >> 16) & 0xFFFF;
-            (void)(usage_fault);
 
-            // Check for memory manger faults
-            if(SCB->CFSR & SCB_CFSR_MMARVALID_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_MLSPERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_MSTKERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_MUNSTKERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_DACCVIOL_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_IACCVIOL_Msk)
-                __asm("BKPT #0");
+            Logger<LOGGER_INTERNAL>::PrintLine("HFSR: %08X", SCB->HFSR);
+            Logger<LOGGER_INTERNAL>::PrintLine("CFSR: %08X", SCB->CFSR);
+            Logger<LOGGER_INTERNAL>::PrintLine("MMU: %02X Bus: %02X Usage: %04X", mmu_fault, bus_fault, usage_fault);
 
-            // Check for bus faults
-            if(SCB->CFSR & SCB_CFSR_BFARVALID_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_LSPERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_STKERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_UNSTKERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_IMPRECISERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_PRECISERR_Msk)
-                __asm("BKPT #0");
-            if(SCB->CFSR & SCB_CFSR_IBUSERR_Msk)
-                __asm("BKPT #0");
+            if (SCB->CFSR & SCB_CFSR_MMARVALID_Msk)
+                Logger<LOGGER_INTERNAL>::PrintLine("MMAR: %08X", SCB->MMFAR);
+            if (SCB->CFSR & SCB_CFSR_BFARVALID_Msk)
+                Logger<LOGGER_INTERNAL>::PrintLine("BFAR: %08X", SCB->BFAR);
 
-            // Check for usage faults
-            if(SCB->CFSR & SCB_CFSR_DIVBYZERO_Msk)
-                __asm("BKPT 0");
-            if(SCB->CFSR & SCB_CFSR_UNALIGNED_Msk)
-                __asm("BKPT 0");
-            if(SCB->CFSR & SCB_CFSR_NOCP_Msk)
-                __asm("BKPT 0");
-            if(SCB->CFSR & SCB_CFSR_INVPC_Msk)
-                __asm("BKPT 0");
-            if(SCB->CFSR & SCB_CFSR_INVSTATE_Msk)
-                __asm("BKPT 0");
-            if(SCB->CFSR & SCB_CFSR_UNDEFINSTR_Msk)
-                __asm("BKPT 0");
-
-            __asm("BKPT #0");
+            // Trigger a breakpoint if a debugger is attached
+            if (CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) {
+                __asm("BKPT #0");
+            }
         }
         else if(SCB->HFSR & SCB_HFSR_VECTTBL_Msk)
         {
             // Vector table bus fault
-
-            __asm("BKPT #0");
+            Logger<LOGGER_INTERNAL>::PrintLine("Vector Table HardFault");
+            if (CoreDebug->DHCSR & CoreDebug_DHCSR_C_DEBUGEN_Msk) {
+                __asm("BKPT #0");
+            }
         }
 
-        __asm("BKPT #0");
+        // Delay to allow USB transmission to hopefully flush
+        // We can't use HAL_Delay safely if SysTick is broken, but we'll try a busy loop
+        for(volatile int i = 0; i < 10000000; i++) {}
+
+        HAL_NVIC_SystemReset();
         while(1)
             ;
     }
